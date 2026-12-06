@@ -254,6 +254,7 @@ st.moveTime(st.degToTicks(0), 500, 500);
 | `DualServo_SameUART` | ST3020 + SC15 | Both servo types on one bus — init, move, sequential position read |
 | `SyncedMove` | ST3020 + SC15 | Two servos start simultaneously with `moveTimeAsync` + `triggerAction` |
 | `RawDiag` | any | Raw hex dump of TX/RX bytes — diagnose wiring without any library abstraction |
+| `SprayHeadDemo` | spray head | Find spray heads, read model/firmware, pixel, laser, spray, emergency off |
 
 ---
 
@@ -487,6 +488,47 @@ Serial.println(moving ? "yes" : "no");
 
 ---
 
+## Spray Head (FeetechSprayHead)
+
+A spray head carries its own controller (RP2040-Zero) and answers on the bus like
+four servos. Two wire jumpers on the head select the block B (0..3):
+
+```
+ID = 16 + 4*B + n      n: 0 spray · 1 laser · 2 pixel · 3 status
+B 0 -> 16..19   B 1 -> 20..23   B 2 -> 24..27   B 3 -> 28..31
+```
+
+| ID | Register | Content |
+|----|----------|---------|
+| +0 spray | 42 | 1 = ON, 0 = OFF; read = state (head switches off by itself after 20 s) |
+| +1 laser | 42 | 1 = ON, 0 = OFF; read = state (head switches off by itself after 120 s) |
+| +2 pixel | 42 | 5 bytes: index (0..3, 255 = all), R, G, B, brightness |
+| +3 status | 0/1, 3/4 | firmware major/minor, model number (0x5301 = spray head v1) |
+
+```cpp
+#include <FeetechBus.h>
+#include <FeetechSprayHead.h>
+
+FeetechBus       bus(Serial2);
+FeetechSprayHead head(bus, 0);        // block 0 = IDs 16..19
+
+void setup() {
+  bus.beginPins(1000000, 18, 17);
+  if (head.probe()) {
+    head.setAllPixels(0, 255, 0, 64);
+    head.setLaser(true);              // acknowledged, repeated if no answer
+  }
+}
+```
+
+Every command waits for the head's status packet and is repeated up to
+`setRetries(n)` times. **Emergency stop:** `FeetechSprayHead::emergencyOff(bus)`
+switches spray and laser of all heads off with one SYNC WRITE to the spray and laser
+IDs only. Do not WRITE reg 42 to broadcast 0xFE: on real servos reg 42 is
+GOAL_POSITION and every servo would drive to position 0.
+
+---
+
 ## Architecture
 
 ```
@@ -495,6 +537,7 @@ FeetechBus            protocol framing, checksum, UART I/O
         ├── FeetechST3020   STS family, 4096 ticks/rev, degToTicks(0–360°)
         │     FeetechST3215  (type alias — identical register map)
         └── FeetechSC15     SCS family, 1024 ticks/180°, degToTicks(0–180°)
+FeetechSprayHead      spray head with own controller (4 IDs per head), uses FeetechBus directly
 ```
 
 Bus knows only the wire protocol. Device knows registers. Subclass knows the model.
