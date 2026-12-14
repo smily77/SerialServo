@@ -503,7 +503,7 @@ B 0 -> 16..19   B 1 -> 20..23   B 2 -> 24..27   B 3 -> 28..31
 | +0 spray | 42 | 1 = ON, 0 = OFF; read = state (head switches off by itself after 20 s) |
 | +1 laser | 42 | 1 = ON, 0 = OFF; read = state (head switches off by itself after 120 s) |
 | +2 pixel | 42 | 5 bytes: index (0..3, 255 = all), R, G, B, brightness |
-| +3 status | 0/1, 3/4 | firmware major/minor, model number (0x5301 = spray head v1) |
+| +3 status | 0/1, 3/4 | firmware major/minor, model number: high byte 0x53 = spray head, low byte = head type (0x5301 = Kit 02 / ZC005, 0x5302 = Kit 01 / ZC004, jumper J3) |
 
 ```cpp
 #include <FeetechBus.h>
@@ -517,6 +517,7 @@ void setup() {
   if (head.probe()) {
     head.setAllPixels(0, 255, 0, 64);
     head.setLaser(true);              // acknowledged, repeated if no answer
+    // head.headType(): HEAD_KIT02 or HEAD_KIT01 (set by jumper J3 on the head)
   }
 }
 ```

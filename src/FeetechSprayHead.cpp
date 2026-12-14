@@ -29,7 +29,9 @@ bool FeetechSprayHead::readOnOff(Func f, bool& on) {
 bool FeetechSprayHead::probe() {
   uint16_t model = 0;
   uint8_t maj = 0, min = 0;
-  return readInfo(model, maj, min) && model == MODEL_SPRAYHEAD_V1;
+  if (!readInfo(model, maj, min) || (model >> 8) != MODEL_CLASS) return false;
+  _type = typeOf(model);
+  return true;
 }
 
 bool FeetechSprayHead::readInfo(uint16_t& model, uint8_t& fwMajor, uint8_t& fwMinor) {

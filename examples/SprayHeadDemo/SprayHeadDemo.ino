@@ -34,9 +34,9 @@ void setup() {
     FeetechSprayHead h(bus, blocks[i]);
     uint16_t model; uint8_t maj, min;
     if (h.readInfo(model, maj, min))
-      Serial.printf("  block %u (IDs %u..%u): model 0x%04X, firmware %u.%u\n",
+      Serial.printf("  block %u (IDs %u..%u): model 0x%04X = %s, firmware %u.%u\n",
                     h.block(), h.id(FeetechSprayHead::SPRAY), h.id(FeetechSprayHead::STATUS),
-                    model, maj, min);
+                    model, FeetechSprayHead::typeName(FeetechSprayHead::typeOf(model)), maj, min);
   }
 
   FeetechSprayHead head(bus, blocks[0]);

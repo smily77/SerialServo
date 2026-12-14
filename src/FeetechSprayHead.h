@@ -17,6 +17,10 @@
  *   pixel          reg 42 (5 bytes): index (0..3, 255 = all), R, G, B, brightness
  *   status         reg 0/1: firmware major/minor, reg 3/4: model number (little-endian)
  *
+ * Model number: high byte 0x53 ('S') = spray head, low byte = head type, set with
+ * wire jumper J3 on the head: 0x01 = Kit-02 head (Bambu ZC005, 5 V, J3 open),
+ * 0x02 = Kit-01 head (Bambu ZC004, 7.4 V from a step-down off 12 V, J3 fitted).
+ *
  * The head itself switches spray off after 20 s and the laser after 120 s if no OFF
  * arrives (emergency limit); reg 42 then reads 0 again. On power-up everything is off.
  * Every unicast WRITE is answered with a status packet; this class waits for it and
@@ -40,7 +44,11 @@ public:
   static constexpr uint8_t  REG_FW_MINOR  = 0x01;
   static constexpr uint8_t  REG_MODEL_L   = 0x03;
 
-  static constexpr uint16_t MODEL_SPRAYHEAD_V1 = 0x5301; // 'S' + version 1
+  static constexpr uint8_t  MODEL_CLASS   = 0x53; // high byte of the model: 'S' = spray head
+  enum HeadType : uint8_t { HEAD_UNKNOWN = 0, HEAD_KIT02 = 0x01, HEAD_KIT01 = 0x02 };
+  static constexpr uint16_t MODEL_KIT02 = 0x5301; // Kit-02 head (ZC005, 5 V)
+  static constexpr uint16_t MODEL_KIT01 = 0x5302; // Kit-01 head (ZC004, 7.4 V)
+  static constexpr uint16_t MODEL_SPRAYHEAD_V1 = MODEL_KIT02; // old name, kept for compatibility
 
   static constexpr uint8_t  PIXEL_ALL     = 255;
   static constexpr uint8_t  MAX_PIXELS    = 4;
@@ -61,8 +69,16 @@ public:
   // Retries per command after a missing/invalid answer (default 2 -> up to 3 tries)
   void setRetries(uint8_t n) { _retries = n; }
 
-  // Ping the status ID and check the model number: true = a spray head answers.
+  // Read the status ID and check the model's high byte: true = a spray head answers.
+  // The head type (low byte of the model) is stored and returned by headType().
   bool probe();
+  HeadType headType() const { return _type; }
+  static HeadType typeOf(uint16_t model) {
+    return (model >> 8) == MODEL_CLASS ? (HeadType)(model & 0xFF) : HEAD_UNKNOWN;
+  }
+  static const char* typeName(HeadType t) {
+    return t == HEAD_KIT02 ? "Kit 02 (ZC005)" : t == HEAD_KIT01 ? "Kit 01 (ZC004)" : "unknown";
+  }
   bool readInfo(uint16_t& model, uint8_t& fwMajor, uint8_t& fwMinor);
 
   // --- Spray and laser (acknowledged) ---
@@ -91,6 +107,7 @@ private:
   FeetechBus& _bus;
   uint8_t     _block;
   uint8_t     _retries = 2;
+  HeadType    _type = HEAD_UNKNOWN;
 
   bool writeAck(uint8_t id, const uint8_t* data, uint8_t len);
   bool readOnOff(Func f, bool& on);
